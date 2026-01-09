@@ -1,0 +1,519 @@
+CODE TO BLINK TWO LED
+
+import cv2
+import numpy as np
+import RPi.GPIO as GPIO
+import time
+
+YOLO_CONFIG = "/home/pi/opencv-venv/yolov4.cfg"
+YOLO_WEIGHTS = "/home/pi/opencv-venv/yolov4.weights"
+COCO_NAMES = "/home/pi/opencv-venv/coco.names"
+
+LED_PINS = [16, 26]
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(LED_PINS, GPIO.OUT)
+
+net = cv2.dnn.readNetFromDarknet(YOLO_CONFIG, YOLO_WEIGHTS)
+layer_names = net.getLayerNames()
+output_layers = [layer_names[i - 1] for i in net.getUnconnectedOutLayers()]
+
+with open(COCO_NAMES, "r") as f:
+    classes = [line.strip() for line in f.readlines()]
+
+cap = cv2.VideoCapture(0)
+
+true_positive = 0
+false_positive = 0
+false_negative = 0
+total_frames = 0
+
+def blink_leds():
+    GPIO.output(LED_PINS[0], GPIO.HIGH)
+    time.sleep(10)
+    GPIO.output(LED_PINS[0], GPIO.LOW)
+
+    GPIO.output(LED_PINS[1], GPIO.HIGH)
+    time.sleep(15)
+    GPIO.output(LED_PINS[1], GPIO.LOW)
+
+def capture_frame():
+    time.sleep(30)
+    ret, frame = cap.read()
+    return ret, frame
+
+try:
+    while True:
+        ret, frame = capture_frame()
+        if not ret:
+            break
+
+        height, width, _ = frame.shape
+        blob = cv2.dnn.blobFromImage(frame, 1 / 255.0, (416, 416), swapRB=True, crop=False)
+        net.setInput(blob)
+        detections = net.forward(output_layers)
+
+        bird_detected = False
+        detected_bird_confidence = 0
+
+        for detection in detections:
+            for obj in detection:
+                scores = obj[5:]
+                class_id = np.argmax(scores)
+                confidence = scores[class_id]
+                detected_class = classes[class_id]
+
+                if confidence > 0.5 and detected_class == "bird":
+                    bird_detected = True
+                    detected_bird_confidence = confidence
+                    print(f"Detected: {detected_class} with confidence {confidence:.2f}")
+                    true_positive += 1
+
+        if not bird_detected:
+            false_negative += 1
+
+        total_frames += 1
+
+        if total_frames > 0:
+            accuracy = (true_positive / total_frames) * 100
+            precision = (true_positive / (true_positive + false_positive)) * 100 if true_positive + false_positive > 0 else 0
+            recall = (true_positive / (true_positive + false_negative)) * 100 if true_positive + false_negative > 0 else 0
+            f1_score = (2 * precision * recall) / (precision + recall) if precision + recall > 0 else 0
+
+            print(f"Detection Accuracy: {accuracy:.2f}%")
+            print(f"Precision: {precision:.2f}%")
+            print(f"Recall: {recall:.2f}%")
+            print(f"F1 Score: {f1_score:.2f}")
+
+        if bird_detected:
+            blink_leds()
+
+        cv2.imshow("Live Feed", frame)
+
+        key = cv2.waitKey(1)
+        if key == ord("q"):
+            break
+
+finally:
+    cap.release()
+    cv2.destroyAllWindows()
+    GPIO.cleanup()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+CODE TO ROTATE SERVO MOTOR
+
+
+import cv2
+import numpy as np
+import RPi.GPIO as GPIO
+import time
+
+# YOLO Model Paths
+YOLO_CONFIG = "/home/pi/opencv-venv/yolov4.cfg"
+YOLO_WEIGHTS = "/home/pi/opencv-venv/yolov4.weights"
+COCO_NAMES = "/home/pi/opencv-venv/coco.names"
+
+# Servo motor pin setup
+SERVO_PIN = 17  # The GPIO pin to which the servo is connected
+
+# GPIO setup
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(SERVO_PIN, GPIO.OUT)
+
+# Set up PWM for servo motor (50Hz)
+servo = GPIO.PWM(SERVO_PIN, 50)  # 50Hz PWM frequency
+servo.start(0)  # Initialize with 0% duty cycle
+
+# YOLO network setup
+net = cv2.dnn.readNetFromDarknet(YOLO_CONFIG, YOLO_WEIGHTS)
+layer_names = net.getLayerNames()
+output_layers = [layer_names[i - 1] for i in net.getUnconnectedOutLayers()]
+
+# Load class names (COCO dataset)
+with open(COCO_NAMES, "r") as f:
+    classes = [line.strip() for line in f.readlines()]
+
+cap = cv2.VideoCapture(0)
+
+# Tracking metrics
+true_positive = 0
+false_positive = 0
+false_negative = 0
+total_frames = 0
+
+# Servo motor control functions
+def rotate_servo_to_angle(angle):
+    duty = angle / 18 + 2  # Calculate duty cycle (0 to 180 degrees)
+    GPIO.output(SERVO_PIN, True)
+    servo.ChangeDutyCycle(duty)
+    time.sleep(1)
+    GPIO.output(SERVO_PIN, False)
+    servo.ChangeDutyCycle(0)  # Stop the PWM
+
+def capture_frame():
+    time.sleep(30)  # wait before capturing each frame
+    ret, frame = cap.read()
+    return ret, frame
+
+try:
+    while True:
+        ret, frame = capture_frame()
+        if not ret:
+            break
+
+        height, width, _ = frame.shape
+        blob = cv2.dnn.blobFromImage(frame, 1 / 255.0, (416, 416), swapRB=True, crop=False)
+        net.setInput(blob)
+        detections = net.forward(output_layers)
+
+        bird_detected = False
+        detected_bird_confidence = 0
+
+        for detection in detections:
+            for obj in detection:
+                scores = obj[5:]
+                class_id = np.argmax(scores)
+                confidence = scores[class_id]
+                detected_class = classes[class_id]
+
+                if confidence > 0.5 and detected_class == "bird":
+                    bird_detected = True
+                    detected_bird_confidence = confidence
+                    print(f"Detected: {detected_class} with confidence {confidence:.2f}")
+                    true_positive += 1
+
+        if not bird_detected:
+            false_negative += 1
+
+        total_frames += 1
+
+        # Calculate performance metrics
+        if total_frames > 0:
+            accuracy = (true_positive / total_frames) * 100
+            precision = (true_positive / (true_positive + false_positive)) * 100 if true_positive + false_positive > 0 else 0
+            recall = (true_positive / (true_positive + false_negative)) * 100 if true_positive + false_negative > 0 else 0
+            f1_score = (2 * precision * recall) / (precision + recall) if precision + recall > 0 else 0
+
+            print(f"Detection Accuracy: {accuracy:.2f}%")
+            print(f"Precision: {precision:.2f}%")
+            print(f"Recall: {recall:.2f}%")
+            print(f"F1 Score: {f1_score:.2f}")
+
+        # Rotate the servo motor when a bird is detected
+        if bird_detected:
+            rotate_servo_to_angle(90)  # Rotate the servo to 90 degrees if a bird is detected
+            time.sleep(5)  # Keep the servo at 90 degrees for a while
+            rotate_servo_to_angle(0)  # Return the servo to 0 degrees after a delay
+
+        cv2.imshow("Live Feed", frame)
+
+        key = cv2.waitKey(1)
+        if key == ord("q"):
+            break
+
+finally:
+    cap.release()
+    cv2.destroyAllWindows()
+    servo.stop()  # Stop PWM
+    GPIO.cleanup()
+
+
+
+
+
+
+
+
+FINAL MAIN CODE
+
+import cv2
+import numpy as np
+import RPi.GPIO as GPIO
+import time
+import pygame
+
+# Initialize pygame mixer for playing sound
+pygame.mixer.init()
+
+# Sound file paths
+BIRD_SOUND_1 = "/home/pi/sounds/bird_sound_1.wav"
+BIRD_SOUND_2 = "/home/pi/sounds/bird_sound_2.wav"
+
+# YOLO Model Paths
+YOLO_CONFIG = "/home/pi/opencv-venv/yolov4.cfg"
+YOLO_WEIGHTS = "/home/pi/opencv-venv/yolov4.weights"
+COCO_NAMES = "/home/pi/opencv-venv/coco.names"
+
+# Servo motor pin setup
+SERVO_PIN = 17  # The GPIO pin to which the servo is connected
+
+# GPIO setup
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(SERVO_PIN, GPIO.OUT)
+
+# Set up PWM for servo motor (50Hz)
+servo = GPIO.PWM(SERVO_PIN, 50)  # 50Hz PWM frequency
+servo.start(0)  # Initialize with 0% duty cycle
+
+# YOLO network setup
+net = cv2.dnn.readNetFromDarknet(YOLO_CONFIG, YOLO_WEIGHTS)
+layer_names = net.getLayerNames()
+output_layers = [layer_names[i - 1] for i in net.getUnconnectedOutLayers()]
+
+# Load class names (COCO dataset)
+with open(COCO_NAMES, "r") as f:
+    classes = [line.strip() for line in f.readlines()]
+
+cap = cv2.VideoCapture(0)
+
+# Servo motor control function
+def rotate_servo_to_angle(angle):
+    duty = angle / 18 + 2  # Calculate duty cycle (0 to 180 degrees)
+    GPIO.output(SERVO_PIN, True)
+    servo.ChangeDutyCycle(duty)
+    time.sleep(1)
+    GPIO.output(SERVO_PIN, False)
+    servo.ChangeDutyCycle(0)  # Stop the PWM
+
+try:
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
+
+        height, width, _ = frame.shape
+        blob = cv2.dnn.blobFromImage(frame, 1 / 255.0, (416, 416), swapRB=True, crop=False)
+        net.setInput(blob)
+        detections = net.forward(output_layers)
+
+        bird_detected = False
+
+        for detection in detections:
+            for obj in detection:
+                scores = obj[5:]
+                class_id = np.argmax(scores)
+                confidence = scores[class_id]
+                detected_class = classes[class_id]
+
+                if confidence > 0.5 and detected_class == "bird":
+                    bird_detected = True
+                    print(f"Detected: {detected_class} with confidence {confidence:.2f}")
+
+        # Rotate the servo motor and play sounds when a bird is detected
+        if bird_detected:
+            pygame.mixer.music.load(BIRD_SOUND_1)
+            pygame.mixer.music.play()
+            time.sleep(2)  # Wait for sound to play
+
+            rotate_servo_to_angle(0)
+            time.sleep(1)
+            rotate_servo_to_angle(90)
+            time.sleep(1)
+            rotate_servo_to_angle(180)
+            time.sleep(1)
+            rotate_servo_to_angle(90)
+            time.sleep(1)
+            rotate_servo_to_angle(0)
+
+            pygame.mixer.music.load(BIRD_SOUND_2)
+            pygame.mixer.music.play()
+            time.sleep(2)  # Wait for sound to play
+
+            delay_time = 30  # Bird detected → 30 seconds delay
+        else:
+            delay_time = 10  # No bird detected → 10 seconds delay
+
+        cv2.imshow("Live Feed", frame)
+
+        key = cv2.waitKey(1)
+        if key == ord("q"):
+            break
+
+        time.sleep(delay_time)  # Apply delay before capturing next frame
+
+finally:
+    cap.release()
+    cv2.destroyAllWindows()
+    servo.stop()  # Stop PWM
+    GPIO.cleanup()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+FINAL MAIN CODE WITH TELEGRAM CONNECTION
+import cv2
+import numpy as np
+import RPi.GPIO as GPIO
+import time
+import pygame
+import requests
+
+# Initialize pygame mixer for playing sound
+pygame.mixer.init()
+
+# Sound file paths
+BIRD_SOUND_1 = "/home/pi/opencv-venv/mixkit-horde-of-barking-dogs-60(1).wav"
+BIRD_SOUND_2 = "/home/pi/opencv-venv/mixkit-8-bit-explosion-gun-2779.wav"
+
+# YOLO Model Paths
+YOLO_CONFIG = "/home/pi/opencv-venv/yolov4.cfg"
+YOLO_WEIGHTS = "/home/pi/opencv-venv/yolov4.weights"
+COCO_NAMES = "/home/pi/opencv-venv/coco.names"
+
+# Servo motor pin setup
+SERVO_PIN = 17  # The GPIO pin to which the servo is connected
+
+# GPIO setup
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(SERVO_PIN, GPIO.OUT)
+
+# Set up PWM for servo motor (50Hz)
+servo = GPIO.PWM(SERVO_PIN, 50)  # 50Hz PWM frequency
+servo.start(0)  # Initialize with 0% duty cycle
+
+# YOLO network setup
+net = cv2.dnn.readNetFromDarknet(YOLO_CONFIG, YOLO_WEIGHTS)
+layer_names = net.getLayerNames()
+output_layers = [layer_names[i - 1] for i in net.getUnconnectedOutLayers()]
+
+# Load class names (COCO dataset)
+with open(COCO_NAMES, "r") as f:
+    classes = [line.strip() for line in f.readlines()]
+
+cap = cv2.VideoCapture(0)
+
+# Telegram Bot Configuration
+BOT_TOKEN = "7614924300:AAEfCPj3aQRJVlKcfuBL3XtcLhntQ1QK1ds"
+CHAT_ID = "6315300360"
+MESSAGE = "Alert! A bird has been detected near your crops."
+
+def send_telegram_notification():
+    """Sends a Telegram alert when a bird is detected."""
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    data = {"chat_id":CHAT_ID, "text":MESSAGE}
+    requests.post(url, data=data)
+
+# Servo motor control function
+def rotate_servo_to_angle(angle):
+    """Rotates the servo motor to a specified angle."""
+    duty = angle / 18 + 2  # Calculate duty cycle (0 to 180 degrees)
+    GPIO.output(SERVO_PIN, True)
+    servo.ChangeDutyCycle(duty)
+    time.sleep(1)
+    GPIO.output(SERVO_PIN, False)
+    servo.ChangeDutyCycle(0)  # Stop the PWM
+
+try:
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
+
+        height, width, _ = frame.shape
+        blob = cv2.dnn.blobFromImage(frame, 1 / 255.0, (416, 416), swapRB=True, crop=False)
+        net.setInput(blob)
+        detections = net.forward(output_layers)
+
+        bird_detected = False
+
+        for detection in detections:
+            for obj in detection:
+                scores = obj[5:]
+                class_id = np.argmax(scores)
+                confidence = scores[class_id]
+                detected_class = classes[class_id]
+
+                if confidence > 0.5 and detected_class == "bird":
+                    bird_detected = True
+                    print(f"Detected: {detected_class} with confidence {confidence:.2f}")
+
+        # Actions when a bird is detected
+        if bird_detected:
+            send_telegram_notification()  # Send Telegram alert
+
+            pygame.mixer.music.load(BIRD_SOUND_1)
+            pygame.mixer.music.play()
+            time.sleep(2)  # Wait for sound to play
+
+            # Rotate the servo motor
+            rotate_servo_to_angle(0)
+            time.sleep(1)
+            rotate_servo_to_angle(90)
+            time.sleep(1)
+            rotate_servo_to_angle(180)
+            time.sleep(1)
+            rotate_servo_to_angle(90)
+            time.sleep(1)
+            rotate_servo_to_angle(0)
+
+            pygame.mixer.music.load(BIRD_SOUND_2)
+            pygame.mixer.music.play()
+            time.sleep(2)  # Wait for sound to play
+
+            delay_time = 30  # Bird detected ? 30 seconds delay
+        else:
+            delay_time = 10  # No bird detected ? 10 seconds delay
+
+        cv2.imshow("Live Feed", frame)
+
+        key = cv2.waitKey(1)
+        if key == ord("q"):
+            break
+
+        time.sleep(delay_time)  # Apply delay before capturing next frame
+
+finally:
+    cap.release()
+    cv2.destroyAllWindows()
+    servo.stop()  # Stop PWM
+    GPIO.cleanup()
